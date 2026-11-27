@@ -222,10 +222,11 @@ double term() {
         Token t = ts.get();
 
         switch (t.kind) {
-        case op_and: // логическое and
-            left = (to_bool(left) && to_bool(primary())) ? 1.0 : 0.0;
+        case op_and: {                // логическое and
+            double right = primary(); // Всегда считываем правую часть
+            left = (to_bool(left) && to_bool(right)) ? 1.0 : 0.0;
             break;
-
+        }
         case op_band: // побитовое and
             left = static_cast<double>(to_int(left) & to_int(primary()));
             break;
@@ -244,21 +245,26 @@ double expression() {
         Token t = ts.get();
 
         switch (t.kind) {
-        case op_or: // логическое or
-            left = (to_bool(left) || to_bool(term())) ? 1.0 : 0.0;
+        case op_or: {              // логическое or
+            double right = term(); // Всегда считываем правую часть
+            left = (to_bool(left) || to_bool(right)) ? 1.0 : 0.0;
             break;
-
-        case op_bor: // побитовое or
-            left = static_cast<double>(to_int(left) | to_int(term()));
+        }
+        case op_bor: { // побитовое or
+            double right = term();
+            left = static_cast<double>(to_int(left) | to_int(right));
             break;
-
-        case op_xor: // логическое xor
-            left = (to_bool(left) != to_bool(term())) ? 1.0 : 0.0;
+        }
+        case op_xor: { // логическое xor
+            double right = term();
+            left = (to_bool(left) != to_bool(right)) ? 1.0 : 0.0;
             break;
-
-        case op_bxor: // побитовое xor
-            left = static_cast<double>(to_int(left) ^ to_int(term()));
+        }
+        case op_bxor: { // побитовое xor
+            double right = term();
+            left = static_cast<double>(to_int(left) ^ to_int(right));
             break;
+        }
 
         default:
             ts.putback(t);
@@ -283,6 +289,8 @@ double declaration() {
     return define_name(var, expression());
 }
 
+void clean_up_mess() { ts.ignore(print); }
+
 double statement() {
     Token t = ts.get();
     switch (t.kind) {
@@ -293,8 +301,6 @@ double statement() {
         return expression();
     }
 }
-
-void clean_up_mess() { ts.ignore(print); }
 
 void calculate() {
     while (true)
@@ -307,7 +313,15 @@ void calculate() {
                 return;
 
             ts.putback(t);
-            cout << result << statement() << endl;
+            double val = statement();
+
+            Token t2 = ts.get();
+            if (t2.kind == print) {
+                cout << result << val << endl;
+            } else {
+                ts.putback(t2);
+                ts.ignore(print);
+            }
         } catch (runtime_error &e) {
             cerr << e.what() << endl;
             clean_up_mess();
